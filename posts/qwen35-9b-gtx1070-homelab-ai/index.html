@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Running Qwen 3.5 9B on an 8 GB GTX 1070 | Hypatian Systems Research</title>
 
-  <meta name="title" content="Running Qwen 3.5 9B on an 8 GB GTX 1070: Homelab AI & NAS Deployment with Ansible">
+  <meta name="title" content="Running Qwen 3.5 9B on an 8 GB GTX 1070: Homelab AI Deployment with Ansible">
   <meta name="description" content="Production setup, 12k q8_0 KV-cache VRAM budgeting (6,455 MiB / 8,192 MiB), live benchmarks (~27.5 tok/s decode, ~527 tok/s prefill), and Open WebUI latency tuning.">
   <meta name="author" content="Hypatian Systems Research">
   <link rel="canonical" href="https://blog.hypatian.io/posts/qwen35-9b-gtx1070-homelab-ai/">
@@ -13,7 +13,7 @@
 
   <meta property="og:type" content="article">
   <meta property="og:url" content="https://blog.hypatian.io/posts/qwen35-9b-gtx1070-homelab-ai/">
-  <meta property="og:title" content="Running Qwen 3.5 9B on an 8 GB GTX 1070: Homelab AI & NAS Deployment with Ansible">
+  <meta property="og:title" content="Running Qwen 3.5 9B on an 8 GB GTX 1070: Homelab AI Deployment with Ansible">
   <meta property="og:description" content="100% VRAM residency, Ansible automation, live benchmarks, and Open WebUI latency tuning on Pascal hardware.">
   <meta property="og:image" content="https://blog.hypatian.io/images/hypatian_logo_dark.png">
 
@@ -75,7 +75,7 @@
         <span class="text-slate-400">December 2026</span>
       </div>
       <h1 class="text-3xl sm:text-5xl font-extrabold text-white tracking-tight leading-tight">
-        Running Qwen 3.5 9B on an 8 GB GTX 1070: Homelab AI &amp; NAS Deployment with Ansible
+        Running Qwen 3.5 9B on an 8 GB GTX 1070: Homelab AI Deployment with Ansible
       </h1>
       <p class="mt-4 text-lg text-slate-300 leading-relaxed">
         How we turned a Pascal-era homelab box into a 100%-VRAM local inference node running <code class="text-sky-300">qwen3.5:9b</code> at ~27.5 tok/s decode and ~527 tok/s prefill—complete with Ansible automation, VRAM budgeting, and Open WebUI latency tuning.
@@ -108,7 +108,7 @@
     <section class="space-y-4">
       <h2 class="text-2xl font-bold text-white border-b border-slate-800 pb-2">1. Hardware Baseline &amp; Pascal Constraints</h2>
       <p class="text-slate-300 leading-relaxed">
-        The target host (<code>kirocrew</code>) pairs an <strong>NVIDIA GeForce GTX 1070</strong> (GP104 Pascal, 8,192 MiB GDDR5, 256 GB/s bandwidth, no Tensor Cores) with an <strong>Intel Core i7-8700</strong> (6C/12T), <strong>31 GiB DDR4</strong>, and a <strong>749.9 GiB RAID1</strong> array at <code>/srv/nas</code>. The integrated <strong>Intel UHD 630</strong> (<code>i915</code>) handles low-power media transcoding while the GTX 1070 stays dedicated to AI workloads.
+        The target host (<code>kirocrew</code>) pairs an <strong>NVIDIA GeForce GTX 1070</strong> (GP104 Pascal, 8,192 MiB GDDR5, 256 GB/s bandwidth, no Tensor Cores) with an <strong>Intel Core i7-8700</strong> (6C/12T) and <strong>31 GiB DDR4</strong>. The integrated <strong>Intel UHD 630</strong> (<code>i915</code>) handles low-power media transcoding while the GTX 1070 stays dedicated to AI workloads.
       </p>
       <div class="overflow-x-auto rounded-xl border border-slate-800">
         <table class="w-full text-sm text-left">
@@ -119,7 +119,6 @@
             <tr><td class="px-4 py-2.5 font-semibold text-white">Discrete GPU</td><td class="px-4 py-2.5">NVIDIA GeForce GTX 1070 (8,192 MiB GDDR5, Driver 580.196.07, CUDA 13.0)</td></tr>
             <tr><td class="px-4 py-2.5 font-semibold text-white">Integrated GPU</td><td class="px-4 py-2.5">Intel UHD Graphics 630 (<code>i915</code>, Quick Sync / VAAPI)</td></tr>
             <tr><td class="px-4 py-2.5 font-semibold text-white">CPU &amp; RAM</td><td class="px-4 py-2.5">Intel Core i7-8700 @ 3.20 GHz &bull; 31 GiB RAM</td></tr>
-            <tr><td class="px-4 py-2.5 font-semibold text-white">NAS Storage</td><td class="px-4 py-2.5">749.9 GiB <code>mdadm</code> RAID1 (<code>ext4</code>) at <code>/srv/nas</code></td></tr>
           </tbody>
         </table>
       </div>
@@ -180,7 +179,7 @@ nvidia-smi</code></pre>
     <section class="space-y-4">
       <h2 class="text-2xl font-bold text-white border-b border-slate-800 pb-2">3. Live Benchmarks &amp; GPU Telemetry</h2>
       <p class="text-slate-300 leading-relaxed">
-        Verified via <code>/api/ps</code> (<code>size_gb: 5.72</code>, <code>size_vram_gb: 5.72</code>, <code>context_length: 12288</code>) and benchmarked across four workloads on <code>http://nas.homelab.lan:11434/api/generate</code>:
+        Verified via <code>/api/ps</code> (<code>size_gb: 5.72</code>, <code>size_vram_gb: 5.72</code>, <code>context_length: 12288</code>) and benchmarked across four workloads on <code>http://kirocrew.homelab.lan:11434/api/generate</code>:
       </p>
       <div class="overflow-x-auto rounded-xl border border-slate-800">
         <table class="w-full text-sm text-left">
