@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Running Qwen 3.5 9B on an 8 GB GTX 1070 | Hypatian Systems Research</title>
+
+  <meta name="title" content="Running Qwen 3.5 9B on an 8 GB GTX 1070: Homelab AI & NAS Deployment with Ansible">
+  <meta name="description" content="Production setup, 12k q8_0 KV-cache VRAM budgeting (6,455 MiB / 8,192 MiB), live benchmarks (~27.5 tok/s decode, ~527 tok/s prefill), and Open WebUI latency tuning.">
+  <meta name="author" content="Hypatian Systems Research">
+  <link rel="canonical" href="https://blog.hypatian.io/posts/qwen35-9b-gtx1070-homelab-ai/">
+  <link rel="icon" type="image/png" href="/favicon.png">
+
+  <meta property="og:type" content="article">
+  <meta property="og:url" content="https://blog.hypatian.io/posts/qwen35-9b-gtx1070-homelab-ai/">
+  <meta property="og:title" content="Running Qwen 3.5 9B on an 8 GB GTX 1070: Homelab AI & NAS Deployment with Ansible">
+  <meta property="og:description" content="100% VRAM residency, Ansible automation, live benchmarks, and Open WebUI latency tuning on Pascal hardware.">
+  <meta property="og:image" content="https://blog.hypatian.io/images/hypatian_logo_dark.png">
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            slate: { 950: '#070a12', 900: '#0c111d', 850: '#111726', 800: '#1b2438', 700: '#2b3752' },
+            sky: { 400: '#38bdf8', 500: '#0ea5e9', 600: '#0284c7' }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; }
+    code, pre { font-family: 'JetBrains Mono', monospace; }
+  </style>
+</head>
+<body id="top" class="bg-slate-950 text-slate-200 antialiased selection:bg-sky-500 selection:text-white min-h-screen flex flex-col">
+
+  <!-- Sticky Top Navigation -->
+  <header class="sticky top-0 z-50 backdrop-blur-md bg-slate-950/90 border-b border-slate-800">
+    <div class="max-w-7xl 2xl:max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between">
+      <div class="flex items-center gap-4">
+        <a href="/" class="flex items-center gap-3.5 group">
+          <img src="/images/hypatian_logo_dark.png" onerror="this.onerror=null; this.src='https://raw.githubusercontent.com/Hypatian-io/coraza-waf-k8s-defense/main/images/hypatian_logo_dark.png';" alt="Hypatian Systems Research" class="h-12 sm:h-14 w-auto object-contain drop-shadow-[0_2px_12px_rgba(56,189,248,0.25)] group-hover:scale-105 transition-transform duration-200" />
+          <div class="hidden sm:block border-l border-slate-800 pl-3">
+            <span class="font-bold text-white text-base">Hypatian Systems Research</span>
+            <span class="block text-xs text-sky-400 font-mono">Homelab AI &amp; Infrastructure</span>
+          </div>
+        </a>
+      </div>
+      <div class="flex items-center gap-3">
+        <a href="/" class="flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-sky-400 hover:text-sky-300 border border-slate-800 transition">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path></svg>
+          <span>All Posts</span>
+        </a>
+        <button onclick="navigator.clipboard.writeText(window.location.href); alert('Shareable link copied to clipboard!');" class="flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+          Share
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Hero -->
+  <div class="relative overflow-hidden border-b border-slate-800 bg-gradient-to-b from-slate-900/60 to-slate-950 py-14 px-4 sm:px-6 lg:px-8">
+    <div class="max-w-4xl mx-auto">
+      <div class="flex flex-wrap items-center gap-2 mb-4 text-xs font-mono">
+        <span class="px-2.5 py-0.5 rounded bg-sky-500/20 text-sky-300 border border-sky-500/30 font-semibold">Systems &amp; Local AI</span>
+        <span class="px-2.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">10 min read</span>
+        <span class="text-slate-400">December 2026</span>
+      </div>
+      <h1 class="text-3xl sm:text-5xl font-extrabold text-white tracking-tight leading-tight">
+        Running Qwen 3.5 9B on an 8 GB GTX 1070: Homelab AI &amp; NAS Deployment with Ansible
+      </h1>
+      <p class="mt-4 text-lg text-slate-300 leading-relaxed">
+        How we turned a Pascal-era homelab box into a 100%-VRAM local inference node running <code class="text-sky-300">qwen3.5:9b</code> at ~27.5 tok/s decode and ~527 tok/s prefill—complete with Ansible automation, VRAM budgeting, and Open WebUI latency tuning.
+      </p>
+
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-8 p-4 rounded-xl bg-slate-900/80 border border-slate-800 text-center font-mono">
+        <div>
+          <div class="text-xl font-bold text-sky-400">27.50</div>
+          <div class="text-[11px] text-slate-400 uppercase">Decode tok/s</div>
+        </div>
+        <div>
+          <div class="text-xl font-bold text-emerald-400">527.2</div>
+          <div class="text-[11px] text-slate-400 uppercase">Prefill tok/s</div>
+        </div>
+        <div>
+          <div class="text-xl font-bold text-amber-400">6,455 MiB</div>
+          <div class="text-[11px] text-slate-400 uppercase">VRAM / 8,192 MiB</div>
+        </div>
+        <div>
+          <div class="text-xl font-bold text-purple-400">12,288</div>
+          <div class="text-[11px] text-slate-400 uppercase">Context Window</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Article Body -->
+  <main class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-12 flex-1 w-full">
+
+    <section class="space-y-4">
+      <h2 class="text-2xl font-bold text-white border-b border-slate-800 pb-2">1. Hardware Baseline &amp; Pascal Constraints</h2>
+      <p class="text-slate-300 leading-relaxed">
+        The target host (<code>kirocrew</code>) pairs an <strong>NVIDIA GeForce GTX 1070</strong> (GP104 Pascal, 8,192 MiB GDDR5, 256 GB/s bandwidth, no Tensor Cores) with an <strong>Intel Core i7-8700</strong> (6C/12T), <strong>31 GiB DDR4</strong>, and a <strong>749.9 GiB RAID1</strong> array at <code>/srv/nas</code>. The integrated <strong>Intel UHD 630</strong> (<code>i915</code>) handles low-power media transcoding while the GTX 1070 stays dedicated to AI workloads.
+      </p>
+      <div class="overflow-x-auto rounded-xl border border-slate-800">
+        <table class="w-full text-sm text-left">
+          <thead class="bg-slate-900 text-slate-300 font-mono text-xs uppercase">
+            <tr><th class="px-4 py-3">Component</th><th class="px-4 py-3">Specification</th></tr>
+          </thead>
+          <tbody class="divide-y divide-slate-800 text-slate-300">
+            <tr><td class="px-4 py-2.5 font-semibold text-white">Discrete GPU</td><td class="px-4 py-2.5">NVIDIA GeForce GTX 1070 (8,192 MiB GDDR5, Driver 580.196.07, CUDA 13.0)</td></tr>
+            <tr><td class="px-4 py-2.5 font-semibold text-white">Integrated GPU</td><td class="px-4 py-2.5">Intel UHD Graphics 630 (<code>i915</code>, Quick Sync / VAAPI)</td></tr>
+            <tr><td class="px-4 py-2.5 font-semibold text-white">CPU &amp; RAM</td><td class="px-4 py-2.5">Intel Core i7-8700 @ 3.20 GHz &bull; 31 GiB RAM</td></tr>
+            <tr><td class="px-4 py-2.5 font-semibold text-white">NAS Storage</td><td class="px-4 py-2.5">749.9 GiB <code>mdadm</code> RAID1 (<code>ext4</code>) at <code>/srv/nas</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="text-slate-300 leading-relaxed">
+        Because <code>qwen3.5:9b</code> takes <strong>5.72 GB</strong> in VRAM, leaving Ollama's context window uncapped (up to 262k) quickly overflows 8 GB and spills layers onto system RAM. Setting <code>OLLAMA_CONTEXT_LENGTH=12288</code>, <code>OLLAMA_FLASH_ATTENTION=1</code>, and <code>OLLAMA_KV_CACHE_TYPE=q8_0</code> keeps total VRAM at <strong>6,455 MiB</strong> (~1.7 GiB free headroom).
+      </p>
+    </section>
+
+    <section class="space-y-4">
+      <h2 class="text-2xl font-bold text-white border-b border-slate-800 pb-2">2. Prerequisites &amp; Ansible Automation</h2>
+      <p class="text-slate-300 leading-relaxed">
+        First, replace <code>nouveau</code> with the proprietary NVIDIA driver and reboot so <code>nvidia-smi</code> is active:
+      </p>
+      <pre class="p-4 rounded-xl bg-slate-900 border border-slate-800 text-xs sm:text-sm text-sky-300 overflow-x-auto"><code>sudo ubuntu-drivers install
+sudo reboot
+nvidia-smi</code></pre>
+      <p class="text-slate-300 leading-relaxed">
+        Next, run our idempotent Ansible playbook (<code>playbooks/setup-kirocrew-ai-gpu.yml</code>) to install <code>nvidia-container-toolkit</code>, configure Docker's NVIDIA runtime, deploy <strong>Ollama</strong> (<code>:11434</code>), <strong>Open WebUI</strong> (<code>:3001</code>), and <strong>Faster-Whisper</strong> (<code>:8000</code>), pull <code>qwen3.5:9b</code> + <code>nomic-embed-text</code>, and open UFW ports for <code>192.168.2.0/24</code>:
+      </p>
+      <pre class="p-4 rounded-xl bg-slate-900 border border-slate-800 text-xs sm:text-sm text-slate-200 overflow-x-auto"><code>services:
+  ollama:
+    image: ollama/ollama:latest
+    container_name: ai-ollama
+    restart: unless-stopped
+    ports:
+      - "11434:11434"
+    environment:
+      - OLLAMA_KEEP_ALIVE=24h
+      - OLLAMA_HOST=0.0.0.0:11434
+      - OLLAMA_CONTEXT_LENGTH=12288
+      - OLLAMA_FLASH_ATTENTION=1
+      - OLLAMA_KV_CACHE_TYPE=q8_0
+    volumes:
+      - ollama_data:/root/.ollama
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+  open-webui:
+    image: ghcr.io/open-webui/open-webui:main
+    container_name: ai-open-webui
+    restart: unless-stopped
+    depends_on:
+      - ollama
+    ports:
+      - "3001:8080"
+    environment:
+      - OLLAMA_BASE_URL=http://ollama:11434
+    volumes:
+      - open_webui_data:/app/backend/data</code></pre>
+      <pre class="p-4 rounded-xl bg-slate-900 border border-slate-800 text-xs sm:text-sm text-sky-300 overflow-x-auto"><code>ansible-playbook -i config/ansible-hosts/hosts -K playbooks/setup-kirocrew-ai-gpu.yml</code></pre>
+    </section>
+
+    <section class="space-y-4">
+      <h2 class="text-2xl font-bold text-white border-b border-slate-800 pb-2">3. Live Benchmarks &amp; GPU Telemetry</h2>
+      <p class="text-slate-300 leading-relaxed">
+        Verified via <code>/api/ps</code> (<code>size_gb: 5.72</code>, <code>size_vram_gb: 5.72</code>, <code>context_length: 12288</code>) and benchmarked across four workloads on <code>http://nas.homelab.lan:11434/api/generate</code>:
+      </p>
+      <div class="overflow-x-auto rounded-xl border border-slate-800">
+        <table class="w-full text-sm text-left">
+          <thead class="bg-slate-900 text-slate-300 font-mono text-xs uppercase">
+            <tr>
+              <th class="px-4 py-3">Test</th>
+              <th class="px-4 py-3 text-right">Prompt</th>
+              <th class="px-4 py-3 text-right">Prefill</th>
+              <th class="px-4 py-3 text-right">Generated</th>
+              <th class="px-4 py-3 text-right">Decode</th>
+              <th class="px-4 py-3 text-right">Total</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-800 text-slate-300 font-mono text-xs sm:text-sm">
+            <tr><td class="px-4 py-2.5 font-sans text-white">1. Short Q&amp;A (think=false)</td><td class="px-4 py-2.5 text-right">25 tok</td><td class="px-4 py-2.5 text-right">157.5 tok/s</td><td class="px-4 py-2.5 text-right">106 tok</td><td class="px-4 py-2.5 text-right text-sky-400 font-bold">27.47 tok/s</td><td class="px-4 py-2.5 text-right">4.05s</td></tr>
+            <tr><td class="px-4 py-2.5 font-sans text-white">2. Code Generation (think=false)</td><td class="px-4 py-2.5 text-right">33 tok</td><td class="px-4 py-2.5 text-right">211.6 tok/s</td><td class="px-4 py-2.5 text-right">300 tok</td><td class="px-4 py-2.5 text-right text-sky-400 font-bold">27.50 tok/s</td><td class="px-4 py-2.5 text-right">11.09s</td></tr>
+            <tr><td class="px-4 py-2.5 font-sans text-white">3. Reasoning Mode (think=true)</td><td class="px-4 py-2.5 text-right">49 tok</td><td class="px-4 py-2.5 text-right">278.2 tok/s</td><td class="px-4 py-2.5 text-right">400 tok</td><td class="px-4 py-2.5 text-right text-sky-400 font-bold">27.27 tok/s</td><td class="px-4 py-2.5 text-right">14.87s</td></tr>
+            <tr><td class="px-4 py-2.5 font-sans text-white">4. Long Prompt (~4k context)</td><td class="px-4 py-2.5 text-right">3,983 tok</td><td class="px-4 py-2.5 text-right text-emerald-400 font-bold">527.2 tok/s</td><td class="px-4 py-2.5 text-right">40 tok</td><td class="px-4 py-2.5 text-right text-sky-400 font-bold">26.18 tok/s</td><td class="px-4 py-2.5 text-right">9.12s</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="text-slate-300 leading-relaxed">
+        <strong>Thermal &amp; Power Telemetry:</strong> <code>48°C</code> idle (fan 38%, <code>7.25 W</code>) and <code>61°C–69°C</code> under load (<code>~62.25 W / 151 W</code> TDP), well below the GTX 1070's <code>83°C</code> thermal-throttle threshold.
+      </p>
+    </section>
+
+    <section class="space-y-4">
+      <h2 class="text-2xl font-bold text-white border-b border-slate-800 pb-2">4. Fixing Open WebUI Streaming Latency</h2>
+      <p class="text-slate-300 leading-relaxed">
+        Even with ~27 tok/s decode, initial Open WebUI chats took 1–4 minutes due to three software behaviors observed in <code>ai-ollama</code> logs:
+      </p>
+      <ul class="list-disc pl-6 space-y-2 text-slate-300">
+        <li><strong>Default <code>think=true</code> overhead:</strong> <code>qwen3.5:9b</code> generated 2,000–6,000 reasoning tokens before streaming the visible reply. Disabling Thinking by default in Open WebUI cuts responses to 5–15 seconds.</li>
+        <li><strong>Background LLM tasks:</strong> Open WebUI's automatic Title, Tag, and Follow-up Generation queued on the single Ollama slot and evicted the chat's prompt cache. Disabling them in <em>Admin &rarr; Settings &rarr; Interface</em> eliminated the ~26s inter-turn stalls.</li>
+        <li><strong>Lean RAG prompts:</strong> Keeping Document <em>Top K</em> at <code>3</code> avoids 11k-token (~23.6s) prefill spikes.</li>
+      </ul>
+    </section>
+
+  </main>
+
+  <!-- Footer -->
+  <footer class="border-t border-slate-800 py-10 bg-slate-950 text-xs text-slate-500 mt-auto">
+    <div class="max-w-7xl 2xl:max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4">
+      <p>&copy; 2026 Hypatian Systems Research. Published at <a href="https://blog.hypatian.io" class="text-sky-400 hover:underline">blog.hypatian.io</a>.</p>
+      <div class="flex items-center gap-6">
+        <a href="/" class="hover:text-slate-300 transition">All Posts</a>
+        <a href="#top" class="hover:text-slate-300 transition">Back to Top &uarr;</a>
+      </div>
+    </div>
+  </footer>
+
+</body>
+</html>
